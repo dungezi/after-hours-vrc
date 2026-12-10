@@ -7,6 +7,7 @@ import { LIFE_SCENES, lifeScene } from './life-stories.js';
 import { ENCORE_SCENES, encoreScene } from './replay-stories.js';
 import { PEOPLE, WORLD } from './data.js';
 import { npcScene } from './npc-stories.js';
+import { INFLUENCE_IDS, influenceScene } from './influence-stories.js';
 import { courtshipScene } from './courtship-stories.js';
 import { DAILY, dailyScene } from './daily-stories.js';
 import { CIRCLE_SCENES, circleScene } from './circle-stories.js';
@@ -66,8 +67,9 @@ const CONFESS = {
   yuki: '弥生保存了工程，第一次没有用“还有一个报错”拖延谈话。“如果你说的是喜欢，我希望你看见的不只有这副模型，也有不知道该怎么回应的我。”',
 };
 
-export const SCENE_IDS = ['initiative','courtship','npc-prelude','introduction','conversation','date','solo','confession','reply','boundary','breakup','together','npc-confession','npc-boundaries','npc-network','npc-calendar','npc-date','npc-breakup','npc-departure','multi-open','multi-discovery','multi-time','multi-photo', ...GROUPS.map(g => g.id), ...DAILY.map(s=>s.id), ...CIRCLE_SCENES.map(s=>s.id), ...PHOTO_STORIES.map(s=>s.id), ...SEPARATION_IDS, ...APPOINTMENT_IDS, ...TURN_SCENES.map(s=>s.id), ...WORLD_FOLLOWUPS.map(s=>s.id), ...FINALES.map(s=>s.id), LIFE_CHANGE_ID, ...LIFE_SCENES.map(s=>s.id), ...ENCORE_SCENES.map(s=>s.id)];
+export const SCENE_IDS = [...INFLUENCE_IDS,'initiative','courtship','npc-prelude','introduction','conversation','date','solo','confession','reply','boundary','breakup','together','npc-confession','npc-boundaries','npc-network','npc-calendar','npc-date','npc-breakup','npc-departure','multi-open','multi-discovery','multi-time','multi-photo', ...GROUPS.map(g => g.id), ...DAILY.map(s=>s.id), ...CIRCLE_SCENES.map(s=>s.id), ...PHOTO_STORIES.map(s=>s.id), ...SEPARATION_IDS, ...APPOINTMENT_IDS, ...TURN_SCENES.map(s=>s.id), ...WORLD_FOLLOWUPS.map(s=>s.id), ...FINALES.map(s=>s.id), LIFE_CHANGE_ID, ...LIFE_SCENES.map(s=>s.id), ...ENCORE_SCENES.map(s=>s.id)];
 export function sceneFor(run, pending) {
+  if(INFLUENCE_IDS.includes(pending.id))return influenceScene(run,pending);
   if(pending.id.startsWith('turn-'))return turnScene(run,pending);
   if(APPOINTMENT_IDS.includes(pending.id))return appointmentScene(run,pending);
   if(pending.id.startsWith('after-'))return followupScene(run,pending);

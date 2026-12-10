@@ -16,14 +16,15 @@ import { WORLD, PEOPLE, TRAITS, MEMORIES, GEAR, PROJECTS, EVENTS, ARCS, ACHIEVEM
 
 import { sceneFor, GROUPS, SCENE_IDS, FLEXIBLE, groupCast, groupReady, conversationCast, conversationTitles } from './stories.js';
 import { NPC_ROUTES } from './npc-stories.js';
+import { INFLUENCE_IDS, seedInfluences, influenceReady, influenceMessages, influenceMatches, resolveInfluence, validInfluences } from './influence-stories.js';
 import { romanceKey, preludeKey, romanceProgress, preludeProgress, narratorFor } from './courtship-stories.js';
 import { DAILY, dailyReady } from './daily-stories.js';
-import { CIRCLE_SCENES, circleReady, circleFor, validateCircleHistory } from './circle-stories.js';
+import { CIRCLE_SCENES, circleReady, circleFor, validateCircleHistory, communityMessages } from './circle-stories.js';
 import { INITIATIVE } from './initiative-stories.js';
 import { PHOTO_STORIES, selectPhotoStory, validPhotoPending, photoFallback, photoModeFor } from './photo-stories.js';
 import { SEPARATION_IDS, departureKey, beginDeparture, departurePending, separationMatches, separationReady, advanceDeparture, validateDepartures, departureContactReason } from './separation-stories.js';
 
-export const VERSION = 12;
+export const VERSION = 13;
 export const DAYS = 28;
 export const STAT_NAMES = { energy: '精力', mood: '心情', craft: '制作', social: '社交', balance: '现实平衡', money: '资金' };
 export const REL_NAMES = { affection: '亲密', trust: '信任', tension: '压力' };
@@ -75,7 +76,7 @@ export function startRun({ name = '旅人', traits = ['listener', 'wanderer'], d
     day: 1, ap: 3, stats, world: 'rain', visited: [], gear: [], projects: { avatar: 0, world: 0, event: 0 },
     relationships: Object.fromEntries(PEOPLE.map(p => [p.id, { met: ['raina', 'ash'].includes(p.id), introduced:false, affection: 5, trust: 10, tension: 0, stage: 0, status: 'friend', meetings: 0, lastDay: 0, confessionDay: 0, communicated: false, drifted: false, intent: null, disclosed: true, agreement: false }])),
     seen: [], achievements: [], photos: [], departures: {}, logs: [], storybook: [], pending: null, eventDay: 0, photoDay: 0, ended: false, ending: null,
-    appointments: [], letters:[], relationLedger:freshLedger(),
+    appointments: [], letters:[], relationLedger:freshLedger(), npcInfluences:[],
     dailyPaths: {}, lives:freshLives(1,Number(seed)>>>0), encore:freshEncore(theme),
     storySeen: [], storyFlags: {}, npcLinks: {}, npcBonds: {}, queue: [], notice: null, nightActions: 0, storyCount: 0, storyNight: 0,
     counters: { boundary: 0, actions: 0, gossip: false, friendship: false, dates: 0 }, dream: 'belong',
@@ -201,6 +202,7 @@ function storyReady(run, q) {
   const group=q.type==='scene' && GROUPS.find(g=>g.id===q.id);
   const cast=group ? groupCast(group) : q.type==='scene' && (q.id==='courtship' || q.id==='together' || q.id.startsWith('npc-') || q.id.startsWith('multi-')) ? [q.npc,q.other].filter(Boolean) : [];
   if(q.type==='scene') {
+    if(INFLUENCE_IDS.includes(q.id))return influenceReady(run,q);
     if(q.id.startsWith('turn-'))return turnReady(run,q);
     if(q.id.startsWith('after-'))return followupReady(run,q);
     if(q.id.startsWith('finale-'))return finaleReady(run,q);
@@ -232,7 +234,7 @@ function storyReady(run, q) {
   return (!group || (groupReady(run,group) && !run.storySeen.includes(group.id))) && cast.every(id=>isIntroduced(run,id));
 }
 function enqueue(run, scene) {
-  const same = q => q && q.type===scene.type && q.id===scene.id && q.npc===scene.npc && q.other===scene.other && q.index===scene.index && q.booking===scene.booking && q.change===scene.change;
+  const same = q => q && q.type===scene.type && q.id===scene.id && q.npc===scene.npc && q.other===scene.other && q.index===scene.index && q.booking===scene.booking && q.change===scene.change && q.influence===scene.influence;
   if (!run.queue.some(same) && !same(run.pending)) run.queue.push(scene);
 }
 function pump(run) {
@@ -248,7 +250,8 @@ function pump(run) {
     if(SEPARATION_IDS.includes(q.id) && !separationMatches(run,q)) {run.queue.splice(i--,1);continue;}
     if ((q.dueDay || 0)>run.day) continue;
     if(q.id==='life-change'&&run.lives[q.npc]?.plan.events[q.change]?.seen){run.queue.splice(i--,1);continue;}
-    if(q.id!=='life-change'&&(q.optional || q.id?.startsWith('group-')) && run.storySeen.includes(q.id)) {run.queue.splice(i--,1);continue;}
+    if(INFLUENCE_IDS.includes(q.id)&&!influenceReady(run,q)){run.queue.splice(i--,1);continue;}
+    if(q.id!=='life-change'&&!INFLUENCE_IDS.includes(q.id)&&(q.optional || q.id?.startsWith('group-')) && run.storySeen.includes(q.id)) {run.queue.splice(i--,1);continue;}
     if((q.type==='arc' && run.relationships[q.npc].stage>q.index) || (q.type==='event' && run.seen.includes(q.id))) {run.queue.splice(i--,1);continue;}
     if(q.id==='initiative' && (!initiativeReady(run,q.npc,q.index))) {run.queue.splice(i--,1);continue;}
     if(q.type==='scene' && (((q.id.startsWith('daily-') || q.id.startsWith('circle-')) && run.storySeen.includes(q.id)) || (['conversation','date'].includes(q.id) && run.storyFlags[`read:conversation:${q.npc}:${q.index}`]))) {run.queue.splice(i--,1);continue;}
@@ -309,7 +312,8 @@ function scheduleInitiatives(run) {
   }
 }
 function scheduleNpcStories(run,witness) {
-  for(const q of [...appointmentMessages(run),...turnMessages(run),...followupMessages(run),...finaleMessages(run),...changeMessages(run),...lifeMessages(run),...encoreMessages(run)])enqueue(run,q);
+  for(const q of influenceMessages(run))enqueue(run,q);
+  for(const q of [...appointmentMessages(run),...communityMessages(run),...turnMessages(run),...followupMessages(run),...finaleMessages(run),...changeMessages(run),...lifeMessages(run),...encoreMessages(run)])enqueue(run,q);
   for(const p of PEOPLE) {
     const r=run.relationships[p.id], away=run.day-r.lastDay;
     if(r.status==='sugar' && isIntroduced(run,p.id) && (r.tension>=75 || (away>=6 && r.trust<30))) {
@@ -580,24 +584,27 @@ export function choose(run, index) {
   if (c.effects?.money && run.stats.money+c.effects.money<0) throw new Error('这个选择需要更多资金。');
   const p=run.pending, rel=p.npc?run.relationships[p.npc]:null;
   const changes=apply(run,c.effects,event.npc,c.rel,p.fromInbox===true);
+  const deferredInfluence=/^(together$|group-|circle-|multi-)/.test(p.id);
   const deferred=c.outcome==='daily-defer';
   if (c.otherRel && event.other) {
     changes.push(...apply(run,{},event.other,c.otherRel,p.fromInbox===true));
-    const key=pairKey(event.npc,event.other);
-    const before=run.npcLinks[key] || 0,delta=c.npcLinkDelta ?? (c.otherRel.trust<0 || c.otherRel.tension>0?-4:4);
-    run.npcLinks[key]=clamp(before+delta);
-    if(run.npcLinks[key]!==before)changes.push({label:`${byId(PEOPLE,event.npc).name}与${byId(PEOPLE,event.other).name}·熟悉度`,delta:run.npcLinks[key]-before});
+    if(!deferredInfluence) {
+      const key=pairKey(event.npc,event.other),before=run.npcLinks[key]||0;
+      run.npcLinks[key]=clamp(before+(c.npcLinkDelta??(c.otherRel.trust<0||c.otherRel.tension>0?-4:4)));
+      if(run.npcLinks[key]!==before)changes.push({label:`${byId(PEOPLE,event.npc).name}与${byId(PEOPLE,event.other).name}·熟悉度`,delta:run.npcLinks[key]-before});
+    }
   }
   for(const [id,effects] of Object.entries(c.castRel || {}))changes.push(...apply(run,{},id,effects,p.fromInbox===true));
-  const affectBond=(a,b,effects)=>{
-    const bond=run.npcBonds[pairKey(a,b)];if(!bond || bond.status!=='sugar')return;
-    for(const [key,n] of Object.entries(effects || {})) {const before=bond[key];bond[key]=clamp(before+n);if(bond[key]!==before)changes.push({label:`${byId(PEOPLE,a).name}与${byId(PEOPLE,b).name}·${REL_NAMES[key]}`,delta:bond[key]-before});}
-  };
-  if(c.pairEffects && event.other)affectBond(event.npc,event.other,c.pairEffects);
-  for(const update of c.bondChanges || [])affectBond(...update.cast,update.effects);
+  if(!deferredInfluence) {
+    const affect=(a,b,effects)=>{const bond=run.npcBonds[pairKey(a,b)];if(bond?.status!=='sugar')return;for(const [k,n] of Object.entries(effects||{})){const before=bond[k];bond[k]=clamp(before+n);if(before!==bond[k])changes.push({label:`${byId(PEOPLE,a).name}与${byId(PEOPLE,b).name}·${REL_NAMES[k]}`,delta:bond[k]-before});}};
+    if(c.pairEffects&&event.other)affect(event.npc,event.other,c.pairEffects);
+    for(const x of c.bondChanges||[])affect(...x.cast,x.effects);
+  }
+  const influenceNote=seedInfluences(run,event,p,c,index);
+  if(c.outcome==='influence-read')changes.push(...resolveInfluence(run,p,c));
   for (const [key,n] of Object.entries(c.flags || {})) run.counters[key]=typeof n==='boolean'?n:(run.counters[key]||0)+n;
   if (c.flag) run.storyFlags[c.flag]=true;
-  let resultText=c.text;
+  let resultText=c.text+influenceNote;
   run.pending=null;run.eventDay=run.day;run.storyCount++;run.storyNight++;
   if (p.type==='arc') {run.storyFlags[`choice:arc:${p.npc}:${p.index}`]=index;run.relationships[p.npc].stage=Math.max(run.relationships[p.npc].stage,p.index+1);run.storyFlags[`read:arc:${p.npc}:${p.index}`]=run.day;}
   else if (p.type==='event') {run.seen.push(event.id);run.storyFlags['read:event:'+p.id]=run.day;run.storyFlags['choice:event:'+p.id]=index;}
@@ -664,7 +671,6 @@ export function choose(run, index) {
     run.notice={title:titles[answer],text:resultText,npc:p.npc,answer,day:run.day};
   }
   if (outcome==='discuss-open') rel.agreement=FLEXIBLE.includes(p.npc);
-  if(outcome==='together-connect')run.storyFlags['together:'+pairKey(p.npc,p.other)]=true;
   if (outcome.startsWith('npc-bond-')) {
     const key=pairKey(p.npc,p.other),names=[p.npc,p.other].map(id=>byId(PEOPLE,id).name).join('与');
     if(p.id==='npc-confession')run.storyFlags['npc-ask:'+key]=(run.storyFlags['npc-ask:'+key] || 0)+1;
@@ -801,7 +807,7 @@ export function validateSave(payload) {
   const finite = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
   const strings = (v, max = 200) => Array.isArray(v) && v.length <= max && v.every(x => typeof x === 'string' && x.length <= 300);
   const ids = (v, allowed, max = 100) => strings(v, max) && new Set(v).size === v.length && v.every(x => allowed.includes(x));
-  if (!payload || ![1,2,3,4,5,6,7,8,9,10,11,VERSION].includes(payload.version) || !payload.legacy) error();
+  if (!payload || ![1,2,3,4,5,6,7,8,9,10,11,12,VERSION].includes(payload.version) || !payload.legacy) error();
   payload=JSON.parse(JSON.stringify(payload));
   if (payload.version===1) {
     const old=payload.run;
@@ -887,7 +893,8 @@ export function validateSave(payload) {
     payload.version=10;
   }
   if(payload.version===10){payload.legacy.reading=freshReading();payload.legacy.themeRoutes=[];payload.legacy.characterEndings=[];if(payload.run){payload.run.appointments=[];PEOPLE.forEach((p,i)=>{const life=payload.run.lives[p.id];life.plan=freshPlan(life.anchor,payload.run.seed,i,life.milestones,payload.run.day);});}payload.version=11;}
-  if(payload.version===11){const r=payload.run;payload.legacy.detours=[];payload.legacy.reading.mode='calm';payload.legacy.guide=true;for(const b of payload.legacy.books){b.letters=[];b.review=[];b.keepsakes=[];}if(r){r.encore.detour=null;r.letters=[];r.relationLedger=freshLedger(r.day);if(r.ended){r.ending.review=endingReview(r);r.letters=closingLetters(r,(r.queue||[]).filter(q=>q.optional&&storyReady(r,q)).map(q=>({q,event:sceneFor(r,q)})).filter(x=>x.event));if(r.settled&&payload.legacy.books[0]){payload.legacy.books[0].letters=structuredClone(r.letters);payload.legacy.books[0].review=structuredClone(r.ending.review);}r.ending.legacy=true;}}payload.version=VERSION;}
+  if(payload.version===11){const r=payload.run;payload.legacy.detours=[];payload.legacy.reading.mode='calm';payload.legacy.guide=true;for(const b of payload.legacy.books){b.letters=[];b.review=[];b.keepsakes=[];}if(r){r.encore.detour=null;r.letters=[];r.relationLedger=freshLedger(r.day);if(r.ended){r.ending.review=endingReview(r);r.letters=closingLetters(r,(r.queue||[]).filter(q=>q.optional&&storyReady(r,q)).map(q=>({q,event:sceneFor(r,q)})).filter(x=>x.event));if(r.settled&&payload.legacy.books[0]){payload.legacy.books[0].letters=structuredClone(r.letters);payload.legacy.books[0].review=structuredClone(r.ending.review);}r.ending.legacy=true;}}payload.version=12;}
+  if(payload.version===12){if(payload.run)payload.run.npcInfluences=[];payload.version=VERSION;}
   if(!validReading(payload) || !validThemeLegacy(payload.legacy))error();
   const l = payload.legacy;
   if(typeof l.guide!=='boolean'||!Array.isArray(l.detours)||l.detours.length>36||new Set(l.detours).size!==l.detours.length||l.detours.some(key=>typeof key!=='string'||!THEMES.some(t=>t.id===key.split(':')[0])||!/^[a-z]+:[012]:[01]$/.test(key)))error();
@@ -944,10 +951,10 @@ export function validateSave(payload) {
       if(b.initiator!==null && !route.cast.includes(b.initiator))error();
       if((b.status==='sugar' && (![1,2].includes(b.stage) || b.sinceDay<1 || b.initiator!==null)) || (b.status==='salt' && (b.stage!==3 || !b.initiator || b.sinceDay<1)) || (b.status==='friend' && ![0,3,4].includes(b.stage)))error();
     }
-    const validScene=q=>q && q.type==='scene' && SCENE_IDS.includes(q.id) && (!q.npc || !!byId(PEOPLE,q.npc)) && (!q.other || (!!byId(PEOPLE,q.other) && q.npc!==q.other)) && (!q.id.startsWith('multi-') || (q.npc && q.other)) && (q.id==='solo' || WORLD_FOLLOWUPS.some(s=>s.id===q.id&&!s.npc) || DAILY.some(s=>s.id===q.id && !s.npc) || PHOTO_STORIES.some(s=>s.id===q.id && !s.npc) || !!q.npc) && (q.index===undefined || (Number.isInteger(q.index) && finite(q.index,0,1))) && (q.dueDay===undefined || (Number.isInteger(q.dueDay) && finite(q.dueDay,1,DAYS+4))) && (q.optional===undefined || (q.optional===true && (q.id.startsWith('group-') || q.id.startsWith('life-') || q.id.startsWith('encore-') || q.id.startsWith('after-') || q.id.startsWith('finale-') || q.id.startsWith('turn-')))) && (q.id!=='reply' || (['accepted','waiting','rejected'].includes(q.answer) && !!r.relationships[q.npc]?.intent));
-    if(!validateDepartures(r) || !validateCircleHistory(r) || !validLives(r) || !validEncore(r,l) || !validTurn(r) || !validAppointments(r))error();
+    const validScene=q=>q && q.type==='scene' && SCENE_IDS.includes(q.id) && (!q.npc || !!byId(PEOPLE,q.npc)) && (!q.other || (!!byId(PEOPLE,q.other) && q.npc!==q.other)) && (!q.id.startsWith('multi-') || (q.npc && q.other)) && (q.id==='solo' || WORLD_FOLLOWUPS.some(s=>s.id===q.id&&!s.npc) || DAILY.some(s=>s.id===q.id && !s.npc) || PHOTO_STORIES.some(s=>s.id===q.id && !s.npc) || !!q.npc) && (q.index===undefined || (Number.isInteger(q.index) && finite(q.index,0,1))) && (q.dueDay===undefined || (Number.isInteger(q.dueDay) && finite(q.dueDay,1,DAYS+4))) && (q.optional===undefined || (q.optional===true && (q.id.startsWith('group-') || q.id.startsWith('life-') || q.id.startsWith('encore-') || q.id.startsWith('after-') || q.id.startsWith('finale-') || q.id.startsWith('turn-') || INFLUENCE_IDS.includes(q.id) || CIRCLE_SCENES.some(s=>s.id===q.id&&s.line.expansion)))) && (q.id!=='reply' || (['accepted','waiting','rejected'].includes(q.answer) && !!r.relationships[q.npc]?.intent));
+    if(!validInfluences(r) || !validateDepartures(r) || !validateCircleHistory(r) || !validLives(r) || !validEncore(r,l) || !validTurn(r) || !validAppointments(r))error();
     if(!r.dailyPaths || Array.isArray(r.dailyPaths) || Object.keys(r.dailyPaths).length>12 || Object.entries(r.dailyPaths).some(([key,path])=>!DAILY.some(s=>s.index===0 && dailyLineKey(s)===key && r.storySeen.includes(s.id) && (path===0 || (path===1 && r.storyFlags['choice:'+s.id]===1)))))error();
-    const validCast=q=>q.id.startsWith('turn-') ? TURN_SCENES.some(s=>s.id===q.id&&THEMES.some(t=>t.id===s.theme&&t.cast[0]===q.npc&&t.cast[1]===q.other)) : q.id.startsWith('after-') ? WORLD_FOLLOWUPS.some(s=>s.id===q.id&&s.npc===(q.npc||null)&&!q.other) : q.id.startsWith('finale-') ? FINALES.some(s=>s.id===q.id&&s.npc===q.npc&&!q.other) : q.id==='life-change' ? Number.isInteger(q.change)&&q.change>=0&&!!r.lives[q.npc]?.plan.events[q.change]&&!q.other : APPOINTMENT_IDS.includes(q.id) ? appointmentReady(r,q) : q.id.startsWith('life-') ? LIFE_SCENES.some(s=>s.id===q.id&&s.npc===q.npc&&!q.other&&r.lives[q.npc].milestones.length>s.index) : q.id.startsWith('encore-') ? ENCORE_SCENES.some(s=>s.id===q.id&&s.npc===q.npc&&s.other===q.other&&r.encore.route===s.theme) : q.id.startsWith('circle-') ? CIRCLE_SCENES.some(s=>s.id===q.id && s.npc===q.npc && s.other===q.other) : SEPARATION_IDS.includes(q.id) ? separationMatches(r,q) : ['breakup','npc-breakup','npc-departure'].includes(q.id) ? false : q.id.startsWith('photo-') ? photoReady(r,q) : q.id==='initiative' ? !!INITIATIVE[q.npc] && [0,1].includes(q.index) : ['conversation','date'].includes(q.id) ? [0,1].includes(q.index) : q.id.startsWith('daily-') ? DAILY.some(s=>s.id===q.id && s.npc===q.npc && !q.other) : q.id==='introduction' ? !!r.relationships[q.npc]?.met : q.id==='together' ? !!q.other : q.id.startsWith('npc-') && q.id!=='npc-departure' ? NPC_ROUTES.some(x=>x.cast[0]===q.npc && x.cast[1]===q.other) && (['npc-confession','npc-prelude'].includes(q.id) || !!r.npcBonds[pairKey(q.npc,q.other)]) : true;
+    const validCast=q=>INFLUENCE_IDS.includes(q.id) ? influenceMatches(r,q) : q.id.startsWith('turn-') ? TURN_SCENES.some(s=>s.id===q.id&&THEMES.some(t=>t.id===s.theme&&t.cast[0]===q.npc&&t.cast[1]===q.other)) : q.id.startsWith('after-') ? WORLD_FOLLOWUPS.some(s=>s.id===q.id&&s.npc===(q.npc||null)&&!q.other) : q.id.startsWith('finale-') ? FINALES.some(s=>s.id===q.id&&s.npc===q.npc&&!q.other) : q.id==='life-change' ? Number.isInteger(q.change)&&q.change>=0&&!!r.lives[q.npc]?.plan.events[q.change]&&!q.other : APPOINTMENT_IDS.includes(q.id) ? appointmentReady(r,q) : q.id.startsWith('life-') ? LIFE_SCENES.some(s=>s.id===q.id&&s.npc===q.npc&&!q.other&&r.lives[q.npc].milestones.length>s.index) : q.id.startsWith('encore-') ? ENCORE_SCENES.some(s=>s.id===q.id&&s.npc===q.npc&&s.other===q.other&&r.encore.route===s.theme) : q.id.startsWith('circle-') ? CIRCLE_SCENES.some(s=>s.id===q.id && s.npc===q.npc && s.other===q.other) : SEPARATION_IDS.includes(q.id) ? separationMatches(r,q) : ['breakup','npc-breakup','npc-departure'].includes(q.id) ? false : q.id.startsWith('photo-') ? photoReady(r,q) : q.id==='initiative' ? !!INITIATIVE[q.npc] && [0,1].includes(q.index) : ['conversation','date'].includes(q.id) ? [0,1].includes(q.index) : q.id.startsWith('daily-') ? DAILY.some(s=>s.id===q.id && s.npc===q.npc && !q.other) : q.id==='introduction' ? !!r.relationships[q.npc]?.met : q.id==='together' ? !!q.other : q.id.startsWith('npc-') && q.id!=='npc-departure' ? NPC_ROUTES.some(x=>x.cast[0]===q.npc && x.cast[1]===q.other) && (['npc-confession','npc-prelude'].includes(q.id) || !!r.npcBonds[pairKey(q.npc,q.other)]) : true;
     const validStory=q=>q && (q.dueDay===undefined || (Number.isInteger(q.dueDay) && finite(q.dueDay,1,DAYS+4))) && (q.type==='scene' ? validScene(q) && validCast(q) : q.type==='arc' ? !!byId(PEOPLE,q.npc) && Number.isInteger(q.index) && finite(q.index,0,1) && !!ARCS[q.npc]?.[q.index] : q.type==='event' && !!byId(EVENTS,q.id));
     const validPrelude=q=>!['courtship','npc-prelude'].includes(q?.id) || (q.type==='scene' && [0,1].includes(q.index) && (!q.narrator || (q.id==='npc-prelude' && q.narrator===narratorFor(q.npc,q.other) && isIntroduced(r,q.narrator))));
     if (!Array.isArray(r.queue) || r.queue.length>128 || !r.queue.every(q=>validStory(q) && validPrelude(q))) error();

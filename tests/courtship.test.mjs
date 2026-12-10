@@ -93,7 +93,7 @@ test('prelude index, narrator and recorded chronology are validated, and a read 
   for(const mutate of [p=>p.run.pending.narrator='lin',p=>p.run.pending.index=3,p=>p.run.storyFlags[preludeKey('rei','yuki',1)]=9,p=>p.run.storyFlags[preludeKey('rei','yuki',0)]=10,p=>p.run.pending.other='ash']){
     const p=structuredClone(saved);mutate(p);assert.throws(()=>validateSave(p),/无效/);
   }
-  choose(r,0);r.queue.push(saved.run.pending);perform(r,'work');assert.equal(r.pending,null);assert.equal(r.queue.length,0);
+  choose(r,0);r.queue.push(saved.run.pending);perform(r,'work');assert.equal(r.pending,null);assert.equal(r.queue.some(q=>q.id===saved.run.pending.id&&q.npc===saved.run.pending.npc&&q.other===saved.run.pending.other&&q.index===saved.run.pending.index),false);assert.ok(r.queue.every(q=>q.optional));
 });
 
 test('night recovery reflects actual time spent, with limited bonuses and no full-energy reset',()=>{

@@ -1,4 +1,5 @@
 import { circleBranch } from './circle-branches.js';
+import { COMMUNITY_LINES } from './community-expansion.js';
 import { PEOPLE } from './data.js';
 import { departureContactReason } from './separation-stories.js';
 
@@ -45,6 +46,7 @@ export const CIRCLE_LINES = [
     beat('第二种欢迎词','零点把接手后的一次小记录发来：他没讲阿澈原来的长开场，只问新人最想看什么，结果大家直接聊起地图。阿澈说挺好，又补了一句“好像没有我也行”。零点不知道该怎么接这句话。两人都愿意让你看这段记录，表格边上还有阿澈没删干净的一行“随时可以叫我回来”。','问阿澈想参加哪一段，而不是负责哪一段','阿澈挑了一段自己没玩过的小游戏。零点把他写进参加者名单，没附上备用主持人的备注。','请零点说说沿用了哪一条交接帮助','零点提到那个容易绊住新人的台阶。阿澈笑了，原来自己的用心留下来了，只是不用整晚站在原处。','建议大家比较谁的欢迎效果更好','零点不愿意给朋友排位，阿澈也没有因此放心。你们把报名数字关掉，分工仍需继续讨论。'),
     beat('收工后留下的一盏小灯','活动结束后的记录里，最后离开的变成了零点。阿澈发现他开始检查每个按钮，像极了自己以前的习惯，立即发消息问他是不是也舍不得关门。零点承认，他担心接下这份工作就得比原来做得更周全。那份帮助别人休息的分工，差一点又成了另一个人不敢下线的理由。','给交接表加上结束点和下一位联系人','零点关掉最后一个面板。阿澈第一次在表格里写清楚结束后可以不用回复，轮值也有了能真正收工的地方。','取消随时待命，只保留下一次可讨论的问题','两人把未完成事项留给下一次小会。你收到的是普通晚安，没有附带谁要继续守着的请求。','夸零点比阿澈更能熬，继续交给他','零点说这不是他想接过来的部分。阿澈也划掉了额外加上的工作，新的轮值暂停扩张。'),
   ]},
+  ...COMMUNITY_LINES,
 ];
 
 export const CIRCLE_SCENES=CIRCLE_LINES.flatMap(line=>line.beats.map((beat,index)=>({id:`circle-${line.key}-${index}`,line,index,...beat,npc:line.cast[0],other:line.cast[1]})));
@@ -54,8 +56,9 @@ function sugarPartner(run) {
   return cast.find(id=>run.storyFlags['circle-partner:'+id]) || cast.find(id=>run.relationships[id].status==='sugar');
 }
 export function circleReady(run,s) {
-  if(!s || run.storySeen.includes(s.id) || run.day<s.line.day+s.index*3)return false;
+  if(!s || run.storySeen.includes(s.id) || run.day<s.line.day+s.index*3 || run.storyFlags.lastCircleDay===run.day)return false;
   if(!s.line.cast.every(id=>run.relationships[id]?.introduced && !departureContactReason(run,id)))return false;
+  if(s.line.afterPair){const d=run.departures['pair:'+s.line.afterPair],bond=run.npcBonds[s.line.afterPair];if(bond?.status!=='salt'||d?.resolution!=='ended'||d.phase!=='closed'||d.contact!=='friends'||d.aftermath.length!==2)return false;}
   if(s.line.sugar) {
     const partner=sugarPartner(run);
     if(!partner || run.relationships[partner].status!=='sugar' || run.departures['player:'+partner]?.resolution==='active')return false;
@@ -76,10 +79,11 @@ export function circleScene(run,p) {
   const names=s.line.cast.map(id=>PEOPLE.find(p=>p.id===id).name).join('、');
   const before=run.storyFlags['choice:'+previous(s)];
   const prior=s.index>0?CIRCLE_SCENES.find(x=>x.id===previous(s)):null;
-  const echo=prior?`之前，你选择了「${prior.branches[before ?? 0][0]}」。${before===2?'那次没能谈妥的地方还在。过了几晚，两人重新征求了彼此的意见，才继续这段谈话。':'那次的选择仍然留在你们的聊天记录里。'}\n\n`:'';
+  const actual=prior&&run.storybook?.findLast(x=>x.id===prior.id),label=actual?.options?.[actual.choice]||prior?.branches[before ?? 0][0];
+  const echo=prior?`之前，你选择了「${label}」。${before===2&&!s.line.gentle?'那次没能谈妥的地方还在。过了几晚，两人重新征求了彼此的意见，才继续这段谈话。':'那次的选择仍然留在你们的聊天记录里。'}\n\n`:'';
   const partner=s.line.sugar?sugarPartner(run):null;
   const text=s.text.replaceAll('砂糖搭档','搭档').replaceAll('搭档',partner?PEOPLE.find(p=>p.id===partner).name:'搭档');
-  return {id:s.id,npc:s.npc,other:s.other,title:s.title,subtitle:`${s.line.name} · ${s.index+1} / 3`,text:`这是你与${names}通过好友消息和共享记录接续的故事，可以在不同世界继续。\n\n`+echo+text,choices:s.branches.map(([label,text],i)=>({label,text,effects:i===0?{mood:2}:i===1?{balance:2}:{},rel:i===2?{tension:3}:{trust:2},otherRel:i===2?{tension:3}:{trust:2},npcLinkDelta:i===2?-2:2,pairEffects:i===2?{trust:-2,tension:3}:{trust:2,tension:-2},...(partner?{circlePartner:partner}:{}),outcome:'circle-read'}))};
+  return {id:s.id,npc:s.npc,other:s.other,title:s.title,subtitle:`${s.line.name} · ${s.index+1} / 3`,text:`这是你与${names}通过好友消息和共享记录接续的故事，可以在不同世界继续。\n\n`+echo+text,choices:s.branches.map(([label,text],i)=>({label,text,effects:i===0?{mood:2}:i===1?{balance:2}:{},rel:i===2&&!s.line.gentle?{tension:3}:{trust:2},otherRel:i===2&&!s.line.gentle?{tension:3}:{trust:2},npcLinkDelta:i===2&&!s.line.gentle?-2:2,pairEffects:i===2&&!s.line.gentle?{trust:-2,tension:3}:{trust:2,tension:-2},...(partner?{circlePartner:partner}:{}),outcome:'circle-read'}))};
 }
 export function validateCircleHistory(run) {
   const partnerKeys=Object.keys(run.storyFlags).filter(k=>k.startsWith('circle-partner:'));
@@ -90,8 +94,10 @@ export function validateCircleHistory(run) {
     if(seen!==(day!==undefined) || seen!==(choice!==undefined))return false;
     if(!seen)continue;
     if(!s.line.cast.every(id=>run.relationships[id]?.introduced) || day<s.line.day+s.index*3)return false;
+    if(s.line.afterPair){const d=run.departures['pair:'+s.line.afterPair];if(d?.resolution!=='ended'||d.aftermath?.length!==2||day<d.aftermath[1])return false;}
     if(s.index>0 && (!run.storySeen.includes(previous(s)) || day<run.storyFlags['read:'+previous(s)]+2))return false;
     if(s.line.sugar && partnerKeys.length!==1)return false;
   }
   return partnerKeys.length===0 || run.storySeen.includes('circle-sugar-0');
 }
+export function communityMessages(run){return CIRCLE_SCENES.filter(s=>s.line.expansion&&circleReady(run,s)).map(s=>({type:'scene',id:s.id,npc:s.npc,other:s.other,optional:true}));}

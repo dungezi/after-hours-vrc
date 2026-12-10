@@ -19,7 +19,7 @@ export function endingReview(run){
 }
 
 export function closingLetters(run,stories){
-  return stories.map(({q,event})=>({key:fingerprint([q.id,q.npc,q.other,q.index,q.change,q.booking]),id:q.id,category:messageCategory(q),day:run.day,cast:[...new Set(event.cast||[event.npc,event.other].filter(Boolean))],title:event.title,subtitle:event.subtitle||'',text:event.text,options:event.choices.map(c=>c.label),read:false}));
+  return stories.map(({q,event})=>({key:fingerprint([q.id,q.npc,q.other,q.index,q.change,q.booking,...(q.influence===undefined?[]:[q.influence])]),id:q.id,category:messageCategory(q),day:run.day,cast:[...new Set(event.cast||[event.npc,event.other].filter(Boolean))],title:event.title,subtitle:event.subtitle||'',text:event.text,options:event.choices.map(c=>c.label),read:false}));
 }
 export function validLetters(list,day=28){
   const str=(x,n)=>typeof x==='string'&&x.length<=n;

@@ -1,3 +1,4 @@
+import { expandedCircleBranch } from './community-expansion.js';
 // 首章的不同决定会开启不同的后续场景，而非只在同一段前面补一句回顾。
 const PLANS={
  voice:[
@@ -35,6 +36,7 @@ const PLANS={
 };
 
 export function circleBranch(run,scene) {
+  if(scene.line.expansion)return expandedCircleBranch(run,scene);
   if(!scene.index)return scene;
   const root=run.storyFlags[`choice:circle-${scene.line.key}-0`],plan=PLANS[scene.line.key]?.[root];
   if(!plan) {

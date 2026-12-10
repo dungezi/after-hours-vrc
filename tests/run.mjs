@@ -12,3 +12,5 @@ await import('./living.test.mjs');
 await import('./appointments.test.mjs');
 await import('./completion.test.mjs');
 await import('./experience.test.mjs');
+await import('./community-expansion.test.mjs');
+await import('./influence.test.mjs');

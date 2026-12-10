@@ -22,12 +22,14 @@ export function upgradeReading(payload) {
 }
 const finite=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
 const str=(s,n)=>typeof s==='string'&&s.length<=n;
+// 每个朋友、群像故事、个人计划和结局都可能各占一段；上限随内容目录计算。
+const EPILOGUE_LIMIT=PEOPLE.length*3+PROJECTS.length+15+new Set(CIRCLE_SCENES.map(s=>s.line.key)).size+1;
 export function validBook(book,day=28) {
   return Array.isArray(book)&&book.length<=600&&book.every((x,i)=>x&&finite(x.day,1,day)&&(!i||x.day>=book[i-1].day)&&(WORLD.some(w=>w.id===x.world)||(x.partial&&x.world===null))&&str(x.id,100)&&str(x.title,500)&&str(x.subtitle,500)&&str(x.text,8000)&&str(x.result,8000)&&Array.isArray(x.cast)&&x.cast.length<=6&&new Set(x.cast).size===x.cast.length&&x.cast.every(id=>person(id))&&Array.isArray(x.options)&&x.options.length<=6&&x.options.every(s=>str(s,500))&&typeof x.partial==='boolean'&&(x.partial?x.choice===null&&x.options.length===0:finite(x.choice,0,x.options.length-1))&&Array.isArray(x.changes)&&x.changes.length<=30&&x.changes.every(c=>c&&str(c.label,100)&&Number.isFinite(c.delta)&&Math.abs(c.delta)<=99999));
 }
 export function validReading(payload) {
   const l=payload.legacy;
-  return typeof l.showEffects==='boolean'&&Array.isArray(l.introductions)&&l.introductions.length<=6&&new Set(l.introductions).size===l.introductions.length&&l.introductions.every(id=>person(id))&&Array.isArray(l.books)&&l.books.length<=3&&l.books.every(b=>b&&str(b.name,20)&&str(b.ending,80)&&finite(b.day,1,28)&&validBook(b.stories,b.day)&&validLetters(b.letters,b.day)&&Array.isArray(b.keepsakes)&&b.keepsakes.length<=24&&b.keepsakes.every(x=>x&&validMemento(x)&&x.day<=b.day)&&Array.isArray(b.review)&&b.review.length<=4&&b.review.every(x=>x&&str(x.title,100)&&str(x.text,3000))&&Array.isArray(b.epilogue)&&b.epilogue.length<=30&&b.epilogue.every(e=>e&&str(e.title,500)&&str(e.text,8000)))&&(!payload.run||validBook(payload.run.storybook,payload.run.day));
+  return typeof l.showEffects==='boolean'&&Array.isArray(l.introductions)&&l.introductions.length<=6&&new Set(l.introductions).size===l.introductions.length&&l.introductions.every(id=>person(id))&&Array.isArray(l.books)&&l.books.length<=3&&l.books.every(b=>b&&str(b.name,20)&&str(b.ending,80)&&finite(b.day,1,28)&&validBook(b.stories,b.day)&&validLetters(b.letters,b.day)&&Array.isArray(b.keepsakes)&&b.keepsakes.length<=24&&b.keepsakes.every(x=>x&&validMemento(x)&&x.day<=b.day)&&Array.isArray(b.review)&&b.review.length<=4&&b.review.every(x=>x&&str(x.title,100)&&str(x.text,3000))&&Array.isArray(b.epilogue)&&b.epilogue.length<=EPILOGUE_LIMIT&&b.epilogue.every(e=>e&&str(e.title,500)&&str(e.text,8000)))&&(!payload.run||validBook(payload.run.storybook,payload.run.day));
 }
 
 export function storyHints(run,npc=null) {

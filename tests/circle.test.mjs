@@ -15,16 +15,16 @@ function fresh(day=8) {
   return r;
 }
 
-test('eight original circle lines contain 24 distinct three-choice chapters and all are registered',()=>{
-  assert.equal(CIRCLE_LINES.length,8);assert.equal(CIRCLE_SCENES.length,24);
-  assert.equal(new Set(CIRCLE_SCENES.map(s=>s.title)).size,24);
-  assert.equal(new Set(CIRCLE_SCENES.flatMap(s=>s.branches.map(b=>b[1]))).size,72);
+test('thirteen circle lines contain 39 distinct three-choice chapters and all are registered',()=>{
+  assert.equal(CIRCLE_LINES.length,13);assert.equal(CIRCLE_SCENES.length,39);
+  assert.equal(new Set(CIRCLE_SCENES.map(s=>s.title)).size,39);
+  assert.equal(new Set(CIRCLE_SCENES.flatMap(s=>s.branches.map(b=>b[1]))).size,117);
   assert.ok(CIRCLE_SCENES.every(s=>SCENE_IDS.includes(s.id)));
   for(const s of CIRCLE_SCENES)assert.equal(circleScene(fresh(28),pending(s)).choices.length,3);
 });
 
 test('all lines require introductions and two cross-night prerequisites, without replay rewards',()=>{
-  for(const line of CIRCLE_LINES) {
+  for(const line of CIRCLE_LINES.filter(l=>!l.expansion)) {
     const r=fresh(line.day);if(line.sugar)r.relationships.raina.status='sugar';
     const chapters=CIRCLE_SCENES.filter(s=>s.line===line);
     assert.equal(circleReady(r,chapters[1]),false);
@@ -81,13 +81,13 @@ test('separation and no-contact boundaries postpone relevant circle stories',()=
   assert.equal(circleFor(r,'raina','talk'),null);assert.equal(circleReady(r,scene('circle-return-0')),false);
 });
 
-test('circle choices change both player friendships, NPC familiarity and an existing NPC sugar bond',()=>{
+test('circle choices change player friendships now and seed later NPC pair responses',()=>{
   for(const choice of [0,2]) {
     const r=fresh(3);r.npcBonds['lin:mika']={status:'sugar',stage:2,trust:50,tension:20,sinceDay:1,lastDay:1,initiator:null,open:false,outlook:'steady'};
     r.npcLinks['lin:mika']=10;r.pending=pending(scene('circle-tracking-0'));choose(r,choice);
-    assert.equal(r.npcLinks['lin:mika'],choice===2?8:12);
-    assert.equal(r.npcBonds['lin:mika'].trust,choice===2?48:52);
-    assert.equal(r.npcBonds['lin:mika'].tension,choice===2?23:18);
+    assert.equal(r.npcLinks['lin:mika'],10);assert.equal(r.npcInfluences[0].mode,choice===2?'pressure':'bridge');
+    assert.equal(r.npcBonds['lin:mika'].trust,50);
+    assert.equal(r.npcBonds['lin:mika'].tension,20);
     for(const id of ['lin','mika'])assert.ok(choice===2?r.relationships[id].tension>0:r.relationships[id].trust>0);
     assert.equal(r.relationships.lin.status,'friend');assert.equal(r.relationships.mika.status,'friend');
   }

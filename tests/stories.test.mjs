@@ -88,7 +88,7 @@ test('one night can contain multiple stories and actions remain capped at three'
 test('group decisions affect both characters, their bond and later narrative echoes',()=>{
   const r=run();r.day=4;r.relationships.raina.stage=2;r.pending={type:'scene',id:'group-welcome',npc:'ash',other:'raina'};
   const a=r.relationships.ash.trust,b=r.relationships.raina.trust;
-  choose(r,0);assert.ok(r.relationships.ash.trust>a);assert.ok(r.relationships.raina.trust>b);assert.ok(r.npcLinks['ash:raina']>0);
+  choose(r,0);assert.ok(r.relationships.ash.trust>a);assert.ok(r.relationships.raina.trust>b);assert.equal(r.npcLinks['ash:raina'],undefined);assert.equal(r.npcInfluences[0].source.id,'group-welcome');
   assert.equal(r.storyFlags['quiet-room'],true);
   r.pending={type:'scene',id:'group-return',npc:'ash',other:'lin'};assert.match(currentEvent(r).text,/当时那个决定/);
   assert.equal(GROUPS.length,10);

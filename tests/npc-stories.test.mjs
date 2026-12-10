@@ -212,25 +212,25 @@ test('together requires two introduced online friends and costs one action with 
   const energy=r.stats.energy,balance=r.stats.balance,ap=r.ap,trust=r.relationships.lin.trust;
   perform(r,'together','rei:lin');assert.equal(r.ap,ap-1);assert.equal(r.stats.energy,energy-15);assert.equal(r.stats.balance,balance-6);
   assert.equal(r.relationships.lin.trust,trust+2);assert.equal(r.pending.id,'together');
-  choose(r,0);assert.equal(r.npcLinks['lin:rei'],6);assert.equal(r.relationships.lin.trust,trust+5);
-  assert.equal(r.storyFlags['together:lin:rei'],true);assert.equal(r.pending.id,'npc-prelude');
+  choose(r,0);assert.equal(r.npcLinks['lin:rei'],undefined);assert.equal(r.relationships.lin.trust,trust+5);
+  assert.equal(r.storyFlags['together:lin:rei'],undefined);assert.equal(r.pending,null);assert.equal(r.npcInfluences[0].source.id,'together');
 });
 
-test('taking sides in together changes both player relationships and the actual NPC sugar bond',()=>{
+test('taking sides changes player friendships now and records a delayed NPC relationship story',()=>{
   const r=pairReady();beginPair(r);r.notice=null;r.npcBonds['rei:yuki'].outlook='steady';
   const bond=r.npcBonds['rei:yuki'],trust=bond.trust;perform(r,'together','rei:yuki');
   const first=r.relationships.rei.affection,second=r.relationships.yuki.trust;choose(r,2);
   assert.equal(r.relationships.rei.affection,first+2);assert.equal(r.relationships.yuki.trust,second-6);
-  assert.equal(bond.trust,trust-8);assert.equal(bond.tension,20);assert.equal(r.npcLinks['rei:yuki'],2);
-  assert.ok(r.logs[0].changes.some(c=>c.label==='零点与弥生·信任' && c.delta===-8));
+  assert.equal(bond.trust,trust);assert.equal(bond.tension,8);assert.equal(r.npcLinks['rei:yuki'],8);
+  assert.equal(r.npcInfluences[0].mode,'pressure');assert.ok(!r.logs[0].changes.some(c=>c.label==='零点与弥生·信任'));
 });
 
-test('ordinary group choices change existing NPC bonds as well as player trust and NPC familiarity',()=>{
+test('ordinary group choices preserve immediate player trust while deferring NPC pair effects',()=>{
   const r=pairReady();r.storySeen=r.storySeen.filter(id=>id!=='group-build');r.storyFlags['together:rei:yuki']=true;
   const bond=beginPair(r);r.notice=null;const trust=bond.trust,pc=r.relationships.rei.trust;
   r.pending={type:'scene',id:'group-build',npc:'rei',other:'yuki'};choose(r,0);
-  assert.equal(bond.trust,trust+4);assert.equal(bond.tension,4);assert.equal(r.relationships.rei.trust,pc+4);
-  assert.equal(r.npcLinks['rei:yuki'],12);
+  assert.equal(bond.trust,trust);assert.equal(bond.tension,8);assert.equal(r.relationships.rei.trust,pc+4);
+  assert.equal(r.npcLinks['rei:yuki'],8);assert.equal(r.npcInfluences[0].source.id,'group-build');
 });
 
 test('version three saves upgrade NPC bonds and preserve pending follow-up stories',()=>{

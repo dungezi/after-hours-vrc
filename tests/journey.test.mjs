@@ -13,7 +13,7 @@ const pending=id=>{const s=CIRCLE_SCENES.find(s=>s.id===id);return {type:'scene'
 test('storybooks preserve original scene text, choices and actual results even after the world changes',()=>{
   const r=fresh(3);for(const id of ['lin','mika'])Object.assign(r.relationships[id],{met:true,introduced:true});
   r.pending=pending('circle-tracking-0');const e=currentEvent(r);choose(r,1);
-  const page=r.storybook.at(-1);assert.equal(page.text,e.text);assert.deepEqual(page.options,e.choices.map(c=>c.label));assert.equal(page.choice,1);assert.equal(page.result,e.choices[1].text);
+  const page=r.storybook.at(-1);assert.equal(page.text,e.text);assert.deepEqual(page.options,e.choices.map(c=>c.label));assert.equal(page.choice,1);assert.ok(page.result.startsWith(e.choices[1].text));
   r.world='orbit';r.relationships.lin.trust=99;assert.equal(page.world,'rain');assert.equal(page.text,e.text);
   assert.doesNotThrow(()=>validateSave(payload(r)));
 });
